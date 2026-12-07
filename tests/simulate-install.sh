@@ -34,6 +34,23 @@ case "$tool" in
   gpg) ;;
   curl)
     case "$*" in
+      *aka.ms/dotnetup/get-dotnetup.sh)
+        cat <<'INSTALL_DOTNETUP'
+mkdir -p "$HOME/.dotnetup"
+cat > "$HOME/.dotnetup/dotnetup" <<'DOTNETUP'
+#!/usr/bin/env bash
+set -euo pipefail
+printf 'dotnetup %s\n' "$*" >> "$SIM_TRACE"
+case "$*" in
+  'sdk install '*) ;;
+  'env set shell --shell bash --dotnetup-on-path true') ;;
+  'dotnet -- --version') echo 10.0.404 ;;
+  *) exit 1 ;;
+esac
+DOTNETUP
+chmod +x "$HOME/.dotnetup/dotnetup"
+INSTALL_DOTNETUP
+        ;;
       *raw.githubusercontent.com/nvm-sh/nvm/*)
         cat <<'INSTALL_NVM'
 mkdir -p "$NVM_DIR"
@@ -85,9 +102,13 @@ for tool in sudo getent dpkg-query snap apt-cache gpg curl unzip npm node \
 done
 
 installer="$(realpath "${1:?Pass the compiled installer executable}")"
-(cd "$sandbox" && "$installer") <<< 'N'
+(cd "$sandbox" && "$installer") <<< 'N' | tee "$sandbox/summary"
 
 for expected in \
+    'git config --global --replace-all init.defaultBranch main' \
+    'dotnetup sdk install lts' \
+    'dotnetup env set shell --shell bash --dotnetup-on-path true' \
+    'dotnetup dotnet -- --version' \
     'sudo apt install -y libatomic1' \
     'nvm install 26' \
     'nvm alias default 26' \
@@ -108,3 +129,16 @@ done
 grep -Fq 'nvm-sh/nvm/v0.40.8/install.sh' "$SIM_TRACE"
 grep -Eq 'sudo apt install -y .*/chatgpt_(amd64|arm64)\.deb$' "$SIM_TRACE"
 test -x "$SIM_HOME/.local/bin/yed"
+grep -Eq '^  \.NET SDK +10\.0\.404$' "$sandbox/summary"
+if grep -Eq '^sudo apt install.* dotnet-sdk-' "$SIM_TRACE"; then
+  printf 'No se debe instalar otro SDK de .NET por APT.\n' >&2
+  exit 1
+fi
+
+: > "$SIM_TRACE"
+(cd "$sandbox" && DOTNET_VERSION=10.0 "$installer") <<< 'N' >/dev/null
+grep -Fxq 'dotnetup sdk install 10.0' "$SIM_TRACE"
+if grep -Fq 'aka.ms/dotnetup/get-dotnetup.sh' "$SIM_TRACE"; then
+  printf 'Se debe reutilizar dotnetup cuando ya está instalado.\n' >&2
+  exit 1
+fi

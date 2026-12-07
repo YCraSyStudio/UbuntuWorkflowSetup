@@ -75,6 +75,7 @@ internal sealed class Installer
         ConfigureRepositories(release.GetValueOrDefault("UBUNTU_CODENAME") ?? release["VERSION_CODENAME"]);
         Log("Instalar aplicaciones seleccionadas");
         InstallPackages();
+        if (Has("dotnet")) InstallDotNet();
         foreach (var (app, package) in new[] { ("chromium", "chromium"), ("telegram", "telegram-desktop"), ("dbeaver", "dbeaver-ce"), ("bruno", "bruno") })
         {
             if (!Has(app)) continue;
@@ -158,7 +159,6 @@ internal sealed class Installer
     {
         var packages = new List<string>();
         Add("docker", "docker-ce", "containerd.io", "docker-buildx-plugin", "docker-ce-cli", "docker-compose-plugin");
-        Add("dotnet", $"dotnet-sdk-{Setting("DOTNET_VERSION", "10.0")}");
         Add("chrome", "google-chrome-stable");
         Add("vscode", "code");
         Add("github", "gh");
@@ -187,6 +187,23 @@ internal sealed class Installer
             if (Regex.IsMatch(policy, @"(?m)^\s*Candidate:\s+(?!\(none\))\S+")) return package;
         }
         return primary;
+    }
+
+    private void InstallDotNet()
+    {
+        var channel = Setting("DOTNET_VERSION", "lts");
+        var dotnetup = Path.Combine(home, ".dotnetup", "dotnetup");
+
+        Log($"Instalar SDK de .NET ({channel})");
+        if (!File.Exists(dotnetup))
+        {
+            var script = Commands.Output("curl", ["-fsSL", "https://aka.ms/dotnetup/get-dotnetup.sh"]);
+            UserWrite(script + "\n", "/bin/bash", "-s");
+        }
+
+        AsUser(dotnetup, "sdk", "install", channel);
+        AsUser(dotnetup, "env", "set", "shell", "--shell", "bash", "--dotnetup-on-path", "true");
+        versions["dotnet"] = UserOutput(dotnetup, ["dotnet", "--", "--version"]);
     }
 
     private void InstallNode()
@@ -321,6 +338,7 @@ internal sealed class Installer
     private void ConfigureServices()
     {
         Log("Configurar servicios");
+        AsUser("git", "config", "--global", "--replace-all", "init.defaultBranch", "main");
         AsUser("git", "lfs", "install", "--skip-repo");
         foreach (var (app, service) in new[] { ("docker", "docker"), ("mysql", "mysql"), ("postgresql", "postgresql"), ("qemu", "libvirtd.socket") })
             if (Has(app)) Sudo("systemctl", "enable", "--now", service);
@@ -335,13 +353,14 @@ internal sealed class Installer
         foreach (var app in Selector.Apps.Where(app => Has(app.Id)))
         {
             var value = versions.GetValueOrDefault(app.Id, "");
-            if (app.Id is "docker" or "dotnet" or "mysql" or "postgresql" or "unity" or "vscode" or "github" or "atlassian" or "qemu" or "chrome" or "chatgpt" or "gnome")
+            if (app.Id is "docker" or "mysql" or "postgresql" or "unity" or "vscode" or "github" or "atlassian" or "qemu" or "chrome" or "chatgpt" or "gnome")
                 value = Commands.Output("dpkg-query", ["-W", "-f=${Version}", value], false);
             Console.WriteLine($"  {app.Label,-26} {(value.Length == 0 ? "no detectada" : value)}");
         }
         Log("Instalación terminada");
         if (Has("docker") || Has("qemu") || Has("copyous") || Has("dash"))
             Console.WriteLine("- Cierra sesión para aplicar los cambios de grupos y cargar las extensiones de GNOME.");
+        if (Has("dotnet")) Console.WriteLine("- Abre una terminal nueva para usar el SDK de .NET instalado.");
         if (Has("vscode")) Console.WriteLine("- Inicia sesión en VS Code para sincronizar la configuración.");
         if (Has("unity")) Console.WriteLine("- Instala el editor desde Unity Hub.");
         if (Has("postgresql")) Console.WriteLine("- Abre PostgreSQL con sudo -u postgres psql.");

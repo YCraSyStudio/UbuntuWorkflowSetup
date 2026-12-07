@@ -74,7 +74,7 @@ application automatically.
 ### Development tools
 
 - Docker
-- .NET SDK
+- Latest LTS .NET SDK, installed per user with [dotnetup](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnetup/) (currently in preview)
 - MySQL
 - PostgreSQL (server and client)
 - Unity Hub (x64)
@@ -133,7 +133,8 @@ that:
   `virt-manager` from Ubuntu, and adds the current user to the `libvirt` and
   `kvm` groups.
 - It downloads software and repository keys from their official providers.
-- The NVM installation runs a script downloaded from the Internet.
+- NVM and dotnetup use their official download scripts. The .NET SDK is installed per user without removing system SDKs.
+- Git is configured for the invoking user so new repositories start on `main`; existing branches are not renamed.
 - ChatGPT installs the official ChatGPT `.deb` package for `amd64` or `arm64`,
   which configures the OpenAI repository for future updates. The preview version
   supports Ubuntu Desktop 24.04 LTS and 26.04 LTS; see the
@@ -154,7 +155,7 @@ Available variables:
 
 | Variable | Default value |
 | --- | --- |
-| `DOTNET_VERSION` | `10.0` |
+| `DOTNET_VERSION` | `lts` (latest active LTS SDK; override with a channel such as `10.0` or an exact SDK version) |
 | `NODE_VERSION` | `26` |
 | `NVM_VERSION` | `v0.40.8` |
 | `NPM_MAJOR_VERSION` | `12` |
@@ -162,10 +163,13 @@ Available variables:
 | `NCU_MAJOR_VERSION` | `23` |
 | `YED_VERSION` | `3.25.1` |
 
+The selected .NET channel is resolved each time the installer runs. To update the tracked channel later, run `dotnetup update`. This does not change the .NET version used to build the installer itself.
+
 ## After installation
 
 Depending on the chosen options, you may need to:
 
+- Open a new Bash session to use the SDK managed by dotnetup.
 - Log out to apply the Docker group membership and load the GNOME extensions.
 - Check in Extension Manager that the extensions are enabled.
 - Sign in to Visual Studio Code to sync its settings.
